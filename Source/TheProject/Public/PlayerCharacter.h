@@ -12,12 +12,15 @@ class UCameraComponent;
 UCLASS()
 class THEPROJECT_API APlayerCharacter : public ACharacter
 {
+	
 	GENERATED_BODY()
 
 public:
 	APlayerCharacter();
-
 	virtual void Tick(float DeltaTime) override;
+	
+	virtual void Jump() override;
+	
 
 protected:
 	virtual void BeginPlay() override;
@@ -27,5 +30,4 @@ private:
 	USpringArmComponent* SpringArm;
 	UPROPERTY(VisibleAnywhere)
 	UCameraComponent* Camera;
-	
 };

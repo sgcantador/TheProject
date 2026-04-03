@@ -2,16 +2,40 @@
 
 
 #include "PlayerCharacterController.h"
+
+#include <ThirdParty/ShaderConductor/ShaderConductor/External/SPIRV-Headers/include/spirv/unified1/spirv.h>
+
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
+#include "PlayerCharacter.h"
+#include "Components/CapsuleComponent.h"
+#include "GameFramework/PawnMovementComponent.h"
 
-void APlayerCharacterController::BeginPlay()
+void APlayerCharacterController::Tick(float DeltaSeconds)
 {
-	Super::BeginPlay();
-	if (UEnhancedInputLocalPlayerSubsystem* Subsystem =
-		ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer()))
+	Super::Tick(DeltaSeconds);
+	
+	APlayerCharacter* PlayerCharacter = Cast<APlayerCharacter>(GetPawn());
+	if (!PlayerCharacter) return;
+	
+	TimeSinceLastWallCheck += DeltaSeconds;
+	
+	//Can we look fo walljump??
+	if (PlayerCharacter->GetMovementComponent()->IsFalling() && TimeSinceLastWallCheck >= WallCheckInterval)
 	{
-		Subsystem->AddMappingContext(DefaultMappingContext, 0);
+		FVector WallNormal = FVector::ZeroVector;
+		if (DetectWall(WallNormal, PlayerCharacter))
+		{
+			LastValidWallNormal = WallNormal;
+			LastWallDetectionTime = GetWorld()->GetTimeSeconds();
+		}
+		
+		TimeSinceLastWallCheck = 0.f;
+	}
+	//If we aren't falling anymore reset validWallNormal
+	else if (!PlayerCharacter->GetMovementComponent()->IsFalling())
+	{
+		LastValidWallNormal = FVector::ZeroVector;
 	}
 }
 
@@ -23,6 +47,7 @@ void APlayerCharacterController::SetupInputComponent()
 	{
 		EnhancedInputComponent->BindAction(MoveAction,ETriggerEvent::Triggered, this, &APlayerCharacterController::Move);
 		EnhancedInputComponent->BindAction(LookAction,ETriggerEvent::Triggered, this, &APlayerCharacterController::Look);
+		EnhancedInputComponent->BindAction(JumpAction,ETriggerEvent::Triggered, this, &APlayerCharacterController::Jump);
 	}
 }
 
@@ -53,6 +78,121 @@ void APlayerCharacterController::Look(const FInputActionValue& Value)
 	}
 }
 
+void APlayerCharacterController::Jump()
+{
+	if (APlayerCharacter* ControlledPawn = Cast<APlayerCharacter>(GetPawn()))
+	{
+		const float CurrentTime = GetWorld()->GetTimeSeconds();
+		
+		if (CurrentTime-LastWallJumpTime < WallJumpCooldown)
+		{
+			if (!ControlledPawn->GetMovementComponent()->IsFalling())
+				ControlledPawn->Jump();
+			return;
+		}
+		
+		const float TimeSinceWall = GetWorld()->GetTimeSeconds() - LastWallDetectionTime;
+
+		//We can wallJump if Time is close to leeway & We have a wall
+		if (TimeSinceWall < WallJumpLeeway && !LastValidWallNormal.IsNearlyZero())
+		{
+			WallJump(LastValidWallNormal);
+			LastValidWallNormal = FVector::ZeroVector;
+			LastWallJumpTime = CurrentTime;
+			return;                                   
+		}
+		ControlledPawn->Jump();
+	}
+	
+}
+
+void APlayerCharacterController::WallJump(const FVector& WallNormal)
+{
+	APlayerCharacter* PlayerCharacter = Cast<APlayerCharacter>(GetPawn());
+	if (!PlayerCharacter || WallNormal.IsNearlyZero()) return;
+	
+	FVector JumpDirection = (WallNormal + FVector::UpVector * 1.15f).GetSafeNormal();
+	
+	FVector LaunchVelocity = JumpDirection * WallJumpStrength;
+	LaunchVelocity.Z = WallJumpStrength;
+	
+	FVector CurrentVelocity = PlayerCharacter->GetVelocity();
+	//we dismiss the velocity going towards the wall
+	FVector Parallel = CurrentVelocity - FVector::DotProduct(CurrentVelocity,WallNormal) * WallNormal;
+	//we give back 50% of the velocity towards wall
+	LaunchVelocity += Parallel * 0.55f;
+	
+	PlayerCharacter->LaunchCharacter(LaunchVelocity,false,true);
+}
+
+bool APlayerCharacterController::DetectWall(FVector& OutWallNormal, APlayerCharacter* PlayerCharacter)
+{
+	if (!PlayerCharacter || !PlayerCharacter->GetMovementComponent()->IsFalling()){return false;}
+	
+	UCapsuleComponent* Capsule = PlayerCharacter->GetCapsuleComponent();
+	if (!Capsule){return false;}
+	
+	const float CapsuleRadious = Capsule->GetScaledCapsuleRadius();
+	const float CapsuleHalfHeight = Capsule->GetScaledCapsuleHalfHeight();
+	
+	const FVector PlayerLocation = PlayerCharacter->GetActorLocation();
+	const FVector PlayerVelocity = PlayerCharacter->GetVelocity();
+	
+	TArray<FVector> SweepDirections;
+	for (int32 i = 0; i<8; ++i)
+	{
+		float Angle = i*45.0f*(3.141593f/180.f);
+		FVector Direction = FVector(FMath::Cos(Angle),FMath::Sin(Angle),0.0f);
+		SweepDirections.Add(Direction.GetSafeNormal());
+	}
+	
+	FHitResult Hit;
+	FCollisionQueryParams CollisionParams;
+	CollisionParams.AddIgnoredActor(PlayerCharacter);
+	CollisionParams.bTraceComplex = false;
+	
+	for (const FVector& Direction : SweepDirections)
+	{
+		const FVector Start = PlayerLocation;
+		const FVector End = Start + Direction * WallCheckDistance;
+		
+		FCollisionShape CapsuleShape = FCollisionShape::MakeCapsule(CapsuleRadious, CapsuleHalfHeight);
+		
+		bool bHit = GetWorld()->SweepSingleByChannel(
+			Hit,
+			Start,
+			End,
+			FQuat::Identity,
+			ECollisionChannel::ECC_WorldStatic,
+			CapsuleShape,
+			CollisionParams
+			);
+		
+		if (bHit)
+		{
+			const FVector Normal = Hit.ImpactNormal.GetSafeNormal();
+			//Is it wall?
+			if (FMath::Abs(Normal.Z) > 0.35f)
+			{
+				continue;
+			}
+			if (FVector::DotProduct(PlayerVelocity,Normal) > -20.f)
+				continue;
+			OutWallNormal = Normal;
+			FVector DebugCenter = PlayerLocation + Direction * (WallCheckDistance * 0.5f);
+			DrawDebugCapsule(GetWorld(), DebugCenter, CapsuleHalfHeight, CapsuleRadious, 
+							 FQuat::Identity, FColor::Yellow, false, 0.08f);
+
+			DrawDebugSphere(GetWorld(), Hit.ImpactPoint, 18.f, 12, FColor::Green, false, 0.8f);
+			DrawDebugDirectionalArrow(GetWorld(), Hit.ImpactPoint, 
+									  Hit.ImpactPoint + Normal * 120.f, 
+									  25.f, FColor::Cyan, false, 0.8f);
+			return true;
+		}
+	}
+	return false;
+}
+
 void APlayerCharacterController::OnPossess(APawn* InPawn)
 {
 	Super::OnPossess(InPawn);
@@ -67,12 +207,6 @@ void APlayerCharacterController::OnPossess(APawn* InPawn)
 				Subsystem->AddMappingContext(DefaultMappingContext, 0);
 			}
 		}
-	}
-	
-	if (UEnhancedInputComponent* EnhancedInput = Cast<UEnhancedInputComponent>(InputComponent))
-	{
-		EnhancedInput->BindAction(MoveAction,ETriggerEvent::Triggered, this, &APlayerCharacterController::Move);
-		EnhancedInput->BindAction(LookAction,ETriggerEvent::Triggered, this, &APlayerCharacterController::Look);
 	}
 }
 

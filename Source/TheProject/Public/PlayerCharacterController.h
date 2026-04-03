@@ -7,6 +7,7 @@
 #include "GameFramework/PlayerController.h"
 #include "PlayerCharacterController.generated.h"
 
+class APlayerCharacter;
 class UInputMappingContext;
 class UInputAction;
 
@@ -20,10 +21,14 @@ protected:
 	/*
 	*	FUNCTIONS	 
 	*/
-	virtual void BeginPlay() override;
+	virtual void Tick(float DeltaSeconds) override;
 	virtual void SetupInputComponent() override;
 	void Move(const FInputActionValue& Value);
 	void Look(const FInputActionValue& Value);
+	UFUNCTION()
+	void Jump();
+	void WallJump(const FVector& WallNormal);
+	bool DetectWall(FVector& OutWallNormal, APlayerCharacter* PlayerCharacter);
 	virtual void OnPossess(APawn* InPawn) override;
 	virtual void OnUnPossess() override;
 	/*
@@ -35,4 +40,21 @@ protected:
 	UInputAction* MoveAction;
 	UPROPERTY(EditAnywhere)
 	UInputAction* LookAction;
+	UPROPERTY(EditAnywhere)
+	UInputAction* JumpAction;
+	
+	UPROPERTY(EditAnywhere)
+	float WallCheckDistance = 120.f;
+	UPROPERTY(EditAnywhere)
+	float WallCheckInterval = 0.05f;
+	UPROPERTY(EditAnywhere)
+	float WallJumpStrength = 650.f;
+	UPROPERTY(EditAnywhere)
+	float WallJumpLeeway = 0.4f;
+	UPROPERTY(EditAnywhere)
+	float WallJumpCooldown = 0.45f;
+	float LastWallJumpTime = 0.0f;
+	float TimeSinceLastWallCheck = 0.0f;
+	FVector LastValidWallNormal = FVector::ZeroVector;
+	float LastWallDetectionTime = 0.0f;
 };

@@ -9,6 +9,7 @@
 #include "EnhancedInputSubsystems.h"
 #include "PlayerCharacter.h"
 #include "Components/CapsuleComponent.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PawnMovementComponent.h"
 
 void APlayerCharacterController::Tick(float DeltaSeconds)
@@ -37,6 +38,8 @@ void APlayerCharacterController::Tick(float DeltaSeconds)
 	{
 		LastValidWallNormal = FVector::ZeroVector;
 	}
+	
+	UpdateWallHug();
 }
 
 void APlayerCharacterController::SetupInputComponent()
@@ -47,7 +50,10 @@ void APlayerCharacterController::SetupInputComponent()
 	{
 		EnhancedInputComponent->BindAction(MoveAction,ETriggerEvent::Triggered, this, &APlayerCharacterController::Move);
 		EnhancedInputComponent->BindAction(LookAction,ETriggerEvent::Triggered, this, &APlayerCharacterController::Look);
-		EnhancedInputComponent->BindAction(JumpAction,ETriggerEvent::Triggered, this, &APlayerCharacterController::Jump);
+		EnhancedInputComponent->BindAction(JumpAction,ETriggerEvent::Started, this, &APlayerCharacterController::Jump);
+		EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Started,   this, &APlayerCharacterController::OnJumpStarted);
+		EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Completed, this, &APlayerCharacterController::OnJumpFinished);
+		EnhancedInputComponent->BindAction(RollAction,ETriggerEvent::Started, this, &APlayerCharacterController::Roll);
 	}
 }
 
@@ -125,12 +131,170 @@ void APlayerCharacterController::WallJump(const FVector& WallNormal)
 	PlayerCharacter->LaunchCharacter(LaunchVelocity,false,true);
 }
 
+void APlayerCharacterController::OnJumpStarted()
+{
+	bIsJumpKeyHeld = true;
+	APlayerCharacter* PlayerCharacter = Cast<APlayerCharacter>(GetPawn());
+	if (!PlayerCharacter) return;
+	
+	const float CurrentTime = GetWorld()->GetTimeSeconds();
+	const float TimeSinceWall = CurrentTime - LastWallDetectionTime;
+	
+	if (TimeSinceWall < WallJumpLeeway && !LastValidWallNormal.IsNearlyZero())
+	{
+		WallJump(LastValidWallNormal);
+		LastValidWallNormal = FVector::ZeroVector;
+		LastWallJumpTime = CurrentTime;
+		
+		bCanStartWallHug = false;
+		GetWorldTimerManager().SetTimer(WallHugDelayTimer,this,&APlayerCharacterController::EnableWallHugAgain,0.35f, false);
+		return;
+	}
+	
+	WallRun();
+}
+
+void APlayerCharacterController::OnJumpFinished()
+{
+	bIsJumpKeyHeld = false;
+}
+
+void APlayerCharacterController::WallRun()
+{
+	if (!bCanStartWallHug) return;
+	
+	UE_LOG(LogTemp, Warning, TEXT("=== WALLRUN CALL ==="));
+	APlayerCharacter* PlayerCharacter = Cast<APlayerCharacter>(GetPawn());
+	if (!PlayerCharacter) return;
+	
+	UCharacterMovementComponent* PlayerMovement = Cast<UCharacterMovementComponent>(PlayerCharacter->GetMovementComponent());
+	if (!PlayerMovement || !PlayerMovement->IsFalling()) return;
+	
+	FVector WallNormal;
+	if (DetectWall(WallNormal,PlayerCharacter))
+	{
+		if (!bIsWallHugging)
+		{
+			bIsWallHugging = true;
+			PlayerMovement->GravityScale = WallHugGravityScale;
+			PlayerMovement->AirControl = 0.0f;
+			UE_LOG(LogTemp, Warning, TEXT("=== WALL HUG STARTED ==="));
+			
+			FVector Vel = PlayerCharacter->GetVelocity();
+			Vel.Z = FMath::Min(Vel.Z, 0.0f);
+			PlayerMovement->Velocity = Vel;
+		}
+		
+		LastValidWallNormal = WallNormal;
+		
+		FVector PushToWall = LastValidWallNormal * -380.f;
+		PlayerCharacter->LaunchCharacter(PushToWall,false,false);
+	}
+	else if (bIsWallHugging)
+		EndWallHug(PlayerMovement);
+}
+
+void APlayerCharacterController::UpdateWallHug()
+{
+	if (!bCanStartWallHug) return;
+	
+	APlayerCharacter* PlayerCharacter = Cast<APlayerCharacter>(GetPawn());
+	if (!PlayerCharacter) return;
+
+	UCharacterMovementComponent* PlayerMovement = Cast<UCharacterMovementComponent>(PlayerCharacter->GetMovementComponent());
+	if (!PlayerMovement || !bIsWallHugging) return;
+	
+	if (!bIsJumpKeyHeld)
+	{
+		EndWallHug(PlayerMovement);
+		return;
+	}
+	
+	//No wall
+	FVector WallNormal;
+	if (!DetectWall(WallNormal, PlayerCharacter))
+	{
+		EndWallHug(PlayerMovement);
+		UE_LOG(LogTemp, Warning, TEXT("=== NO WALL ==="));
+		return;
+	}
+	
+	LastValidWallNormal = WallNormal;
+	UE_LOG(LogTemp, Warning, TEXT("=== UPDATE FINISHED ==="));
+	
+	//We clamp max speed down
+	FVector CurrentVelocity = PlayerCharacter->GetVelocity();
+	
+	
+	// 1. Strong continuous push INTO the wall (this is what makes it stick)
+	FVector StickForce = LastValidWallNormal * -650.f;
+	PlayerCharacter->LaunchCharacter(StickForce, false, false);
+
+	// 2. Force slow downward slide (this is what you want for now and for future wall-run)
+	float DesiredDownSpeed = -180.0f;   // ← tweak this (negative = down)
+
+	if (CurrentVelocity.Z > DesiredDownSpeed + 20.0f)
+	{
+		CurrentVelocity.Z = DesiredDownSpeed;
+	}
+	else if (CurrentVelocity.Z < -WallHugMaxSlideSpeed)
+	{
+		CurrentVelocity.Z = -WallHugMaxSlideSpeed;
+	}
+
+	// 3. Remove any velocity going AWAY from the wall
+	float AwayComponent = FVector::DotProduct(CurrentVelocity, LastValidWallNormal);
+	if (AwayComponent > 0.0f)
+	{
+		CurrentVelocity -= LastValidWallNormal * AwayComponent * 0.95f;
+	}
+
+	PlayerMovement->Velocity = CurrentVelocity;
+}
+
+void APlayerCharacterController::EndWallHug(UCharacterMovementComponent* PlayerMovement)
+{
+	if (!bIsWallHugging) return;
+	
+	bIsWallHugging = false;
+	PlayerMovement->GravityScale = 1.f;
+	PlayerMovement->AirControl = 0.8f;
+	LastValidWallNormal = FVector::ZeroVector;
+	UE_LOG(LogTemp, Warning, TEXT("=== WALL HUG ENDED ==="));
+}
+
+void APlayerCharacterController::EnableWallHugAgain()
+{
+	bCanStartWallHug = true;
+}
+
+void APlayerCharacterController::Roll()
+{
+	if (APlayerCharacter* PlayerCharacter = Cast<APlayerCharacter>(GetPawn()))
+	{
+		FVector Direction = PlayerCharacter->GetMovementComponent()->GetPendingInputVector().GetSafeNormal();
+		FVector LaunchVelocity = Direction * RollStrength;
+		LaunchVelocity.Z = 0.f;
+		// if (Direction.IsNearlyZero())
+		// {
+		// 	FVector BackDirection = (PlayerCharacter->GetActorForwardVector().GetSafeNormal())*(-1);
+		// 	FVector BackLaunch = BackDirection * RollStrength/2;
+		// 	BackLaunch.Z = 0.f;
+		// 	PlayerCharacter->LaunchCharacter(BackLaunch, true, true);
+		// }
+		// else
+		// {
+			PlayerCharacter->LaunchCharacter(LaunchVelocity,false,false);
+		// }
+	}
+}
+
 bool APlayerCharacterController::DetectWall(FVector& OutWallNormal, APlayerCharacter* PlayerCharacter)
 {
-	if (!PlayerCharacter || !PlayerCharacter->GetMovementComponent()->IsFalling()){return false;}
+	if (!PlayerCharacter || !PlayerCharacter->GetMovementComponent()->IsFalling()) return false;
 	
 	UCapsuleComponent* Capsule = PlayerCharacter->GetCapsuleComponent();
-	if (!Capsule){return false;}
+	if (!Capsule) return false;
 	
 	const float CapsuleRadious = Capsule->GetScaledCapsuleRadius();
 	const float CapsuleHalfHeight = Capsule->GetScaledCapsuleHalfHeight();
@@ -176,8 +340,6 @@ bool APlayerCharacterController::DetectWall(FVector& OutWallNormal, APlayerChara
 			{
 				continue;
 			}
-			if (FVector::DotProduct(PlayerVelocity,Normal) > -20.f)
-				continue;
 			OutWallNormal = Normal;
 			FVector DebugCenter = PlayerLocation + Direction * (WallCheckDistance * 0.5f);
 			DrawDebugCapsule(GetWorld(), DebugCenter, CapsuleHalfHeight, CapsuleRadious, 

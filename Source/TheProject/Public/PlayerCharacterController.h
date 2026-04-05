@@ -7,6 +7,7 @@
 #include "GameFramework/PlayerController.h"
 #include "PlayerCharacterController.generated.h"
 
+class UCharacterMovementComponent;
 class APlayerCharacter;
 class UInputMappingContext;
 class UInputAction;
@@ -25,10 +26,20 @@ protected:
 	virtual void SetupInputComponent() override;
 	void Move(const FInputActionValue& Value);
 	void Look(const FInputActionValue& Value);
-	UFUNCTION()
+	
 	void Jump();
-	void WallJump(const FVector& WallNormal);
 	bool DetectWall(FVector& OutWallNormal, APlayerCharacter* PlayerCharacter);
+	void WallJump(const FVector& WallNormal);
+	void OnJumpStarted();
+	void OnJumpFinished();
+	void WallRun();
+	void UpdateWallHug();
+	void EndWallHug(UCharacterMovementComponent* PlayerMovement);
+	UFUNCTION()
+	void EnableWallHugAgain();
+	
+	void Roll();
+	
 	virtual void OnPossess(APawn* InPawn) override;
 	virtual void OnUnPossess() override;
 	/*
@@ -42,7 +53,13 @@ protected:
 	UInputAction* LookAction;
 	UPROPERTY(EditAnywhere)
 	UInputAction* JumpAction;
+	UPROPERTY(EditAnywhere)
+	UInputAction* RollAction;
 	
+	UPROPERTY(EditAnywhere)
+	float RollStrength = 2000.f;
+	
+	//WALLJUMP STUFF
 	UPROPERTY(EditAnywhere)
 	float WallCheckDistance = 120.f;
 	UPROPERTY(EditAnywhere)
@@ -52,9 +69,20 @@ protected:
 	UPROPERTY(EditAnywhere)
 	float WallJumpLeeway = 0.4f;
 	UPROPERTY(EditAnywhere)
-	float WallJumpCooldown = 0.45f;
+	float WallJumpCooldown = 0.75f;
 	float LastWallJumpTime = 0.0f;
 	float TimeSinceLastWallCheck = 0.0f;
 	FVector LastValidWallNormal = FVector::ZeroVector;
 	float LastWallDetectionTime = 0.0f;
+	
+	//WALLHUG STUFF
+	UPROPERTY(EditAnywhere)
+	float WallHugGravityScale = 0.12f;
+	UPROPERTY(EditAnywhere)
+	float WallHugMaxSlideSpeed = 380.f;
+	
+	bool bIsWallHugging = false;
+	bool bIsJumpKeyHeld = false;
+	bool bCanStartWallHug = false;
+	FTimerHandle WallHugDelayTimer;
 };

@@ -21,7 +21,7 @@ void APlayerCharacterController::Tick(float DeltaSeconds)
 	
 	TimeSinceLastWallCheck += DeltaSeconds;
 	
-	//Can we look fo walljump??
+	//Can we look for walljump??
 	if (PlayerCharacter->GetMovementComponent()->IsFalling() && TimeSinceLastWallCheck >= WallCheckInterval)
 	{
 		FVector WallNormal = FVector::ZeroVector;
@@ -29,6 +29,8 @@ void APlayerCharacterController::Tick(float DeltaSeconds)
 		{
 			LastValidWallNormal = WallNormal;
 			LastWallDetectionTime = GetWorld()->GetTimeSeconds();
+			if (bIsJumpKeyHeld && !bHasWallJumped)
+				WallRun();
 		}
 		
 		TimeSinceLastWallCheck = 0.f;
@@ -38,6 +40,7 @@ void APlayerCharacterController::Tick(float DeltaSeconds)
 	{
 		LastValidWallNormal = FVector::ZeroVector;
 	}
+	
 	
 	UpdateWallHug();
 }
@@ -51,7 +54,6 @@ void APlayerCharacterController::SetupInputComponent()
 		EnhancedInputComponent->BindAction(MoveAction,ETriggerEvent::Triggered, this, &APlayerCharacterController::Move);
 		EnhancedInputComponent->BindAction(LookAction,ETriggerEvent::Triggered, this, &APlayerCharacterController::Look);
 		EnhancedInputComponent->BindAction(JumpAction,ETriggerEvent::Started, this, &APlayerCharacterController::Jump);
-		EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Started,   this, &APlayerCharacterController::OnJumpStarted);
 		EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Completed, this, &APlayerCharacterController::OnJumpFinished);
 		EnhancedInputComponent->BindAction(RollAction,ETriggerEvent::Started, this, &APlayerCharacterController::Roll);
 	}
@@ -84,38 +86,48 @@ void APlayerCharacterController::Look(const FInputActionValue& Value)
 	}
 }
 
+bool APlayerCharacterController::CanWallJump(const float CurrentTime, const float TimeSinceWall)
+{
+	return CurrentTime - LastWallJumpTime > WallJumpCooldown && TimeSinceWall < WallJumpLeeway && !LastValidWallNormal.
+		IsNearlyZero();
+}
+
 void APlayerCharacterController::Jump()
 {
+	bIsJumpKeyHeld = true;
 	if (APlayerCharacter* ControlledPawn = Cast<APlayerCharacter>(GetPawn()))
 	{
-		const float CurrentTime = GetWorld()->GetTimeSeconds();
-		
-		if (CurrentTime-LastWallJumpTime < WallJumpCooldown)
+		//If we are on the floor normal jump
+		if (!ControlledPawn->GetMovementComponent()->IsFalling())
 		{
-			if (!ControlledPawn->GetMovementComponent()->IsFalling())
-				ControlledPawn->Jump();
-			return;
+			ControlledPawn->Jump();
+			bCanStartWallHug = false;
+			GetWorldTimerManager().SetTimer(WallHugDelayTimer,this,&APlayerCharacterController::EnableWallHugAgain,0.5f, false);
 		}
 		
-		const float TimeSinceWall = GetWorld()->GetTimeSeconds() - LastWallDetectionTime;
+		//Now we are sure we are in the air
+		const float CurrentTime = GetWorld()->GetTimeSeconds();
+		const float TimeSinceWall = CurrentTime - LastWallDetectionTime;
 
 		//We can wallJump if Time is close to leeway & We have a wall
-		if (TimeSinceWall < WallJumpLeeway && !LastValidWallNormal.IsNearlyZero())
+		if (CanWallJump(CurrentTime, TimeSinceWall))
 		{
 			WallJump(LastValidWallNormal);
 			LastValidWallNormal = FVector::ZeroVector;
 			LastWallJumpTime = CurrentTime;
-			return;                                   
+			bCanStartWallHug = false;
+			GetWorldTimerManager().SetTimer(WallHugDelayTimer,this,&APlayerCharacterController::EnableWallHugAgain,0.5f, false);
 		}
-		ControlledPawn->Jump();
+		
 	}
-	
 }
 
 void APlayerCharacterController::WallJump(const FVector& WallNormal)
 {
 	APlayerCharacter* PlayerCharacter = Cast<APlayerCharacter>(GetPawn());
 	if (!PlayerCharacter || WallNormal.IsNearlyZero()) return;
+	
+	bHasWallJumped = true;
 	
 	FVector JumpDirection = (WallNormal + FVector::UpVector * 1.15f).GetSafeNormal();
 	
@@ -129,29 +141,7 @@ void APlayerCharacterController::WallJump(const FVector& WallNormal)
 	LaunchVelocity += Parallel * 0.55f;
 	
 	PlayerCharacter->LaunchCharacter(LaunchVelocity,false,true);
-}
-
-void APlayerCharacterController::OnJumpStarted()
-{
-	bIsJumpKeyHeld = true;
-	APlayerCharacter* PlayerCharacter = Cast<APlayerCharacter>(GetPawn());
-	if (!PlayerCharacter) return;
-	
-	const float CurrentTime = GetWorld()->GetTimeSeconds();
-	const float TimeSinceWall = CurrentTime - LastWallDetectionTime;
-	
-	if (TimeSinceWall < WallJumpLeeway && !LastValidWallNormal.IsNearlyZero())
-	{
-		WallJump(LastValidWallNormal);
-		LastValidWallNormal = FVector::ZeroVector;
-		LastWallJumpTime = CurrentTime;
-		
-		bCanStartWallHug = false;
-		GetWorldTimerManager().SetTimer(WallHugDelayTimer,this,&APlayerCharacterController::EnableWallHugAgain,0.35f, false);
-		return;
-	}
-	
-	WallRun();
+	GetWorldTimerManager().SetTimer(WallJumpDelayTimer,this,&APlayerCharacterController::DisableWallJump,0.5f, false);
 }
 
 void APlayerCharacterController::OnJumpFinished()
@@ -163,35 +153,24 @@ void APlayerCharacterController::WallRun()
 {
 	if (!bCanStartWallHug) return;
 	
-	UE_LOG(LogTemp, Warning, TEXT("=== WALLRUN CALL ==="));
 	APlayerCharacter* PlayerCharacter = Cast<APlayerCharacter>(GetPawn());
 	if (!PlayerCharacter) return;
 	
 	UCharacterMovementComponent* PlayerMovement = Cast<UCharacterMovementComponent>(PlayerCharacter->GetMovementComponent());
-	if (!PlayerMovement || !PlayerMovement->IsFalling()) return;
-	
-	FVector WallNormal;
-	if (DetectWall(WallNormal,PlayerCharacter))
+	if (!PlayerMovement && !PlayerMovement->IsFalling()) return;
+	if (!bIsWallHugging)
 	{
-		if (!bIsWallHugging)
-		{
-			bIsWallHugging = true;
-			PlayerMovement->GravityScale = WallHugGravityScale;
-			PlayerMovement->AirControl = 0.0f;
-			UE_LOG(LogTemp, Warning, TEXT("=== WALL HUG STARTED ==="));
-			
-			FVector Vel = PlayerCharacter->GetVelocity();
-			Vel.Z = FMath::Min(Vel.Z, 0.0f);
-			PlayerMovement->Velocity = Vel;
-		}
+		PlayerMovement->GravityScale = WallHugGravityScale;
+		PlayerMovement->AirControl = 0.0f;
 		
-		LastValidWallNormal = WallNormal;
-		
-		FVector PushToWall = LastValidWallNormal * -380.f;
-		PlayerCharacter->LaunchCharacter(PushToWall,false,false);
+		FVector Vel = PlayerCharacter->GetVelocity();
+		Vel.Z = FMath::Min(Vel.Z, 0.0f);
+		PlayerMovement->Velocity = Vel;
+		bIsWallHugging = true;
 	}
-	else if (bIsWallHugging)
-		EndWallHug(PlayerMovement);
+	
+	FVector PushToWall = LastValidWallNormal * -380.f;
+	PlayerCharacter->LaunchCharacter(PushToWall,false,false);
 }
 
 void APlayerCharacterController::UpdateWallHug()
@@ -200,9 +179,11 @@ void APlayerCharacterController::UpdateWallHug()
 	
 	APlayerCharacter* PlayerCharacter = Cast<APlayerCharacter>(GetPawn());
 	if (!PlayerCharacter) return;
+	
 
 	UCharacterMovementComponent* PlayerMovement = Cast<UCharacterMovementComponent>(PlayerCharacter->GetMovementComponent());
 	if (!PlayerMovement || !bIsWallHugging) return;
+	
 	
 	if (!bIsJumpKeyHeld)
 	{
@@ -215,23 +196,21 @@ void APlayerCharacterController::UpdateWallHug()
 	if (!DetectWall(WallNormal, PlayerCharacter))
 	{
 		EndWallHug(PlayerMovement);
-		UE_LOG(LogTemp, Warning, TEXT("=== NO WALL ==="));
 		return;
 	}
 	
 	LastValidWallNormal = WallNormal;
-	UE_LOG(LogTemp, Warning, TEXT("=== UPDATE FINISHED ==="));
 	
 	//We clamp max speed down
 	FVector CurrentVelocity = PlayerCharacter->GetVelocity();
 	
 	
-	// 1. Strong continuous push INTO the wall (this is what makes it stick)
+	// PUSH TO WALL
 	FVector StickForce = LastValidWallNormal * -650.f;
 	PlayerCharacter->LaunchCharacter(StickForce, false, false);
 
-	// 2. Force slow downward slide (this is what you want for now and for future wall-run)
-	float DesiredDownSpeed = -180.0f;   // ← tweak this (negative = down)
+	// CAP DOWN SPEED
+	float DesiredDownSpeed = -180.0f; 
 
 	if (CurrentVelocity.Z > DesiredDownSpeed + 20.0f)
 	{
@@ -242,7 +221,7 @@ void APlayerCharacterController::UpdateWallHug()
 		CurrentVelocity.Z = -WallHugMaxSlideSpeed;
 	}
 
-	// 3. Remove any velocity going AWAY from the wall
+	// REMOVE SPEED OUT THE WALL
 	float AwayComponent = FVector::DotProduct(CurrentVelocity, LastValidWallNormal);
 	if (AwayComponent > 0.0f)
 	{
@@ -260,12 +239,16 @@ void APlayerCharacterController::EndWallHug(UCharacterMovementComponent* PlayerM
 	PlayerMovement->GravityScale = 1.f;
 	PlayerMovement->AirControl = 0.8f;
 	LastValidWallNormal = FVector::ZeroVector;
-	UE_LOG(LogTemp, Warning, TEXT("=== WALL HUG ENDED ==="));
 }
 
 void APlayerCharacterController::EnableWallHugAgain()
 {
 	bCanStartWallHug = true;
+}
+
+void APlayerCharacterController::DisableWallJump()
+{
+	bHasWallJumped = false;
 }
 
 void APlayerCharacterController::Roll()

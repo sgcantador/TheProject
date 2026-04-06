@@ -26,17 +26,19 @@ protected:
 	virtual void SetupInputComponent() override;
 	void Move(const FInputActionValue& Value);
 	void Look(const FInputActionValue& Value);
-	
+	bool CanWallJump(float CurrentTime, float TimeSinceWall);
+
 	void Jump();
 	bool DetectWall(FVector& OutWallNormal, APlayerCharacter* PlayerCharacter);
 	void WallJump(const FVector& WallNormal);
-	void OnJumpStarted();
 	void OnJumpFinished();
 	void WallRun();
 	void UpdateWallHug();
 	void EndWallHug(UCharacterMovementComponent* PlayerMovement);
 	UFUNCTION()
 	void EnableWallHugAgain();
+	UFUNCTION()
+	void DisableWallJump();
 	
 	void Roll();
 	
@@ -81,8 +83,10 @@ protected:
 	UPROPERTY(EditAnywhere)
 	float WallHugMaxSlideSpeed = 380.f;
 	
+	bool bHasWallJumped = false;
 	bool bIsWallHugging = false;
 	bool bIsJumpKeyHeld = false;
-	bool bCanStartWallHug = false;
+	bool bCanStartWallHug = true;
 	FTimerHandle WallHugDelayTimer;
+	FTimerHandle WallJumpDelayTimer;
 };

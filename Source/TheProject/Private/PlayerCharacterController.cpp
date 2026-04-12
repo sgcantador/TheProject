@@ -56,6 +56,8 @@ void APlayerCharacterController::SetupInputComponent()
 		EnhancedInputComponent->BindAction(JumpAction,ETriggerEvent::Started, this, &APlayerCharacterController::Jump);
 		EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Completed, this, &APlayerCharacterController::OnJumpFinished);
 		EnhancedInputComponent->BindAction(RollAction,ETriggerEvent::Started, this, &APlayerCharacterController::Roll);
+		EnhancedInputComponent->BindAction(InteractAction,ETriggerEvent::Started,this, &APlayerCharacterController::OnBeginInteract);
+		EnhancedInputComponent->BindAction(InteractAction,ETriggerEvent::Completed, this, &APlayerCharacterController::OnEndInteract);
 	}
 }
 
@@ -118,7 +120,6 @@ void APlayerCharacterController::Jump()
 			bCanStartWallHug = false;
 			GetWorldTimerManager().SetTimer(WallHugDelayTimer,this,&APlayerCharacterController::EnableWallHugAgain,0.5f, false);
 		}
-		
 	}
 }
 
@@ -249,6 +250,22 @@ void APlayerCharacterController::EnableWallHugAgain()
 void APlayerCharacterController::DisableWallJump()
 {
 	bHasWallJumped = false;
+}
+
+void APlayerCharacterController::OnBeginInteract()
+{
+	if (APlayerCharacter* PlayerCharacter = Cast<APlayerCharacter>(GetPawn()))
+	{
+		PlayerCharacter->BeginInteract();
+	}
+}
+
+void APlayerCharacterController::OnEndInteract()
+{
+	if (APlayerCharacter* PlayerCharacter = Cast<APlayerCharacter>(GetPawn()))
+	{
+		PlayerCharacter->EndInteract();
+	}
 }
 
 void APlayerCharacterController::Roll()

@@ -24,6 +24,9 @@ APlayerCharacter::APlayerCharacter()
 	Camera = CreateDefaultSubobject<UCameraComponent>(FName("Camera"));
 	Camera->SetupAttachment(SpringArm);
 	
+	
+	InteractionCheckFrequency = 0.1f;
+	InteractionCheckDistance = 255.0f;
 }
 
 void APlayerCharacter::BeginPlay()
@@ -32,10 +35,117 @@ void APlayerCharacter::BeginPlay()
 	
 }
 
+void APlayerCharacter::PerformInteractionCheck()
+{
+	InteractionData.LastInteractionCheckTime = GetWorld()->GetTimeSeconds();
+	FVector TraceStart { GetPawnViewLocation() };
+	FVector TraceEnd { TraceStart + (GetViewRotation().Vector() * InteractionCheckDistance) };
+	
+	FCollisionQueryParams QueryParams;
+	QueryParams.AddIgnoredActor(this);
+	FHitResult TraceHit;
+	
+	if (GetWorld()->LineTraceSingleByChannel(
+		TraceHit,
+		TraceStart,
+		TraceEnd,
+		ECC_Visibility,
+		QueryParams))
+	{
+		if (TraceHit.GetActor()->GetClass()->ImplementsInterface(UInteractionInterface::StaticClass()))
+		{
+			const float Distance = (TraceStart - TraceHit.ImpactPoint).Size();
+			if (TraceHit.GetActor() != InteractionData.CurrentInteractable && Distance <= InteractionCheckDistance)
+			{
+				FoundInteractable(TraceHit.GetActor());
+				return;
+			}
+			if (TraceHit.GetActor() == InteractionData.CurrentInteractable)
+			{
+				return;
+			}
+		}
+	}
+	NoInteractableFound();
+}
+
+void APlayerCharacter::FoundInteractable(AActor* NewInteractable)
+{
+	if (IsInteracting()) {EndInteract();}
+	
+	if (InteractionData.CurrentInteractable)
+	{
+		TargetInteractable = InteractionData.CurrentInteractable;
+		TargetInteractable->EndFocus();
+	}
+	InteractionData.CurrentInteractable = NewInteractable;
+	TargetInteractable = NewInteractable;
+	TargetInteractable->BeginFocus();
+}
+
+void APlayerCharacter::NoInteractableFound()
+{
+	if (IsInteracting()) { GetWorldTimerManager().ClearTimer(InteractionTimer); }
+	
+	if (InteractionData.CurrentInteractable)
+	{
+		if (IsValid(TargetInteractable.GetObject()))
+		{
+			TargetInteractable->EndFocus();
+		}
+		InteractionData.CurrentInteractable = nullptr;
+		TargetInteractable = nullptr;
+	}
+}
+
+void APlayerCharacter::BeginInteract()
+{
+	PerformInteractionCheck();
+	if (InteractionData.CurrentInteractable)
+	{
+		if (IsValid(TargetInteractable.GetObject()))
+		{
+			TargetInteractable->BeginInteract();
+			if (FMath::IsNearlyZero(TargetInteractable->InteractableData.InteractionDuration, 0.1f))
+			{
+				TargetInteractable->Interact(this);
+			}
+			else
+			{
+				GetWorldTimerManager().SetTimer(
+					InteractionTimer,
+					this,
+					&APlayerCharacter::Interact,
+					TargetInteractable->InteractableData.InteractionDuration,
+					false
+					);
+			}
+		}
+	}
+}
+
+void APlayerCharacter::EndInteract()
+{
+	GetWorldTimerManager().ClearTimer(InteractionTimer);
+	
+	if (IsValid(TargetInteractable.GetObject()))
+	{
+		TargetInteractable->EndInteract();
+	}
+}
+
+void APlayerCharacter::Interact()
+{
+}
+
 void APlayerCharacter::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
-
+	
+	if (GetWorld()->TimeSince(InteractionData.LastInteractionCheckTime) > InteractionCheckFrequency)
+	{
+		PerformInteractionCheck();
+	}
 }
 
 void APlayerCharacter::Jump()

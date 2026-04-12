@@ -39,6 +39,10 @@ protected:
 	void EnableWallHugAgain();
 	UFUNCTION()
 	void DisableWallJump();
+	UFUNCTION()
+	void OnBeginInteract();
+	UFUNCTION()
+	void OnEndInteract();
 	
 	void Roll();
 	
@@ -57,6 +61,8 @@ protected:
 	UInputAction* JumpAction;
 	UPROPERTY(EditAnywhere)
 	UInputAction* RollAction;
+	UPROPERTY(EditAnywhere)
+	UInputAction* InteractAction;
 	
 	UPROPERTY(EditAnywhere)
 	float RollStrength = 2000.f;

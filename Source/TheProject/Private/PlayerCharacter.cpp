@@ -3,6 +3,7 @@
 
 #include "PlayerCharacter.h"
 
+#include "Widgets/PlayerHUD.h"
 #include "Camera/CameraComponent.h"
 #include "Components/BoxComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -33,6 +34,7 @@ void APlayerCharacter::BeginPlay()
 {
 	Super::BeginPlay();
 	
+	HUD = Cast<APlayerHUD>(GetWorld()->GetFirstPlayerController()->GetHUD());
 }
 
 void APlayerCharacter::PerformInteractionCheck()
@@ -80,6 +82,7 @@ void APlayerCharacter::FoundInteractable(AActor* NewInteractable)
 	}
 	InteractionData.CurrentInteractable = NewInteractable;
 	TargetInteractable = NewInteractable;
+	HUD->UpdateInteractionWidget(&TargetInteractable->InteractableData);
 	TargetInteractable->BeginFocus();
 }
 
@@ -93,6 +96,7 @@ void APlayerCharacter::NoInteractableFound()
 		{
 			TargetInteractable->EndFocus();
 		}
+		HUD->HideInteractionWidget();
 		InteractionData.CurrentInteractable = nullptr;
 		TargetInteractable = nullptr;
 	}

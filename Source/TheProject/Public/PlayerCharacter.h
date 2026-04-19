@@ -7,6 +7,7 @@
 #include "InteractionInterface.h"
 #include "PlayerCharacter.generated.h"
 
+class APlayerHUD;
 class IInteractionInterface;
 class USpringArmComponent;
 class UCameraComponent;
@@ -61,4 +62,6 @@ private:
 	USpringArmComponent* SpringArm;
 	UPROPERTY(VisibleAnywhere)
 	UCameraComponent* Camera;
+	UPROPERTY()
+	APlayerHUD* HUD;
 };

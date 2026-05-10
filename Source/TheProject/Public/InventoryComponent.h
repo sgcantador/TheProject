@@ -81,9 +81,18 @@ public:
 	UFUNCTION()
 	void SplitExistingStack(UItemBase* ItemIn, const int32 AmountToSplit);
 	UFUNCTION()
-	FORCEINLINE void SetSlotsCapacity(const int32 NewSlotsCapacity) {};
+	FORCEINLINE int32 GetSlotsCapacity() {return InventorySlotsCapacity; }
 	UFUNCTION()
-	FORCEINLINE void SetWeightCapacity(const float NewWeightCapacity) {};
+	FORCEINLINE float GetWeightCapacity() {return InventoryWeightCapacity; }
+	UFUNCTION()
+	FORCEINLINE float GetInventoryTotalWeight() {return 0.0f;}
+	UFUNCTION()
+	FORCEINLINE TArray<UItemBase*> GetInventoryContents() const {return InventoryContents;}
+	
+	UFUNCTION()
+	FORCEINLINE void SetSlotsCapacity(const int32 NewSlotsCapacity) { InventorySlotsCapacity += NewSlotsCapacity; }
+	UFUNCTION()
+	FORCEINLINE void SetWeightCapacity(const float NewWeightCapacity) {InventoryWeightCapacity += NewWeightCapacity; }
 	
 	FOnInventoryUpdated OnInventoryUpdated;
 
@@ -99,7 +108,7 @@ protected:
 	UPROPERTY(VisibleAnywhere)
 	TArray<TObjectPtr<UItemBase>> InventoryContents;
 	
-	FItemAddResult HanldeNonStackableItems(UItemBase* ItemIn, int32 RequestedAddAmount);
+	FItemAddResult HandleNonStackableItems(UItemBase* InputItem, int32 RequestedAddAmount);
 	int32 HandleStackableItems(UItemBase* ItemIn, int32 RequestedAddAmount);
 	int32 CalculateWeightAddAmount (UItemBase* ItemIn, int32 RequestedAddAmount);
 	int32 CalculateNumberForFullStack(UItemBase* StackableItem, int32 InitialRequestedAddAmount);

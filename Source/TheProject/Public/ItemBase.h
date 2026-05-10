@@ -8,6 +8,7 @@
 #include "ItemBase.generated.h"
 
 class APlayerCharacter; 
+class UInventoryComponent;
 
 UCLASS()
 class THEPROJECT_API UItemBase : public UObject
@@ -32,8 +33,12 @@ public:
 	UPROPERTY(VisibleAnywhere, meta=(UIMin = 1, UIMax = 100))
 	int32 Quantity;
 	
-	// UPROPERTY()
-	// UInventoryComponent* OwningInventory;
+	UPROPERTY()
+	UInventoryComponent* OwningInventory;
+	
+	bool bIsCopy;
+	bool bIsPickup;
+	void ResetItemFlags();
 	
 	UItemBase();
 	UFUNCTION()
@@ -44,7 +49,7 @@ public:
 	UFUNCTION()
 	FORCEINLINE float GetItemSingleWeight() const { return ItemNumericData.Weight; }
 	UFUNCTION()
-	FORCEINLINE bool IsFullItemStack() const { return Quantity == ItemNumericData.MaxStackSize; }
+	FORCEINLINE bool IsFullStack() const { return Quantity == ItemNumericData.MaxStackSize; }
 	UFUNCTION()
 	void SetQuantity(const int32 NewQuantity);
 	UFUNCTION()

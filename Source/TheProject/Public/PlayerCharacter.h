@@ -11,6 +11,7 @@ class APlayerHUD;
 class IInteractionInterface;
 class USpringArmComponent;
 class UCameraComponent;
+class UInventoryComponent;
 
 USTRUCT()
 struct FInteractionData
@@ -36,12 +37,15 @@ public:
 	
 	virtual void Jump() override;
 	FORCEINLINE bool IsInteracting() const {return GetWorldTimerManager().IsTimerActive(InteractionTimer);}
+	FORCEINLINE UInventoryComponent* GetInventory() const { return PlayerInventory; }
 	
 	UFUNCTION()
 	void BeginInteract();
 	UFUNCTION()
 	void EndInteract();
 	void Interact();
+	void UpdateInteractionWidget();
+	void ToggleMenu();
 
 protected:
 	UPROPERTY(VisibleAnywhere)
@@ -57,6 +61,10 @@ protected:
 	void FoundInteractable (AActor* NewInteractable);
 	void NoInteractableFound();
 	
+	
+	UPROPERTY(VisibleAnywhere)
+	UInventoryComponent* PlayerInventory;
+	
 private:
 	UPROPERTY(VisibleAnywhere)
 	USpringArmComponent* SpringArm;
@@ -64,4 +72,6 @@ private:
 	UCameraComponent* Camera;
 	UPROPERTY()
 	APlayerHUD* HUD;
+	int32 PlayerSlotsCapacity;
+	float PlayerWeightCapacity;
 };

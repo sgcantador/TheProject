@@ -3,6 +3,7 @@
 
 #include "PlayerCharacter.h"
 
+#include "InventoryComponent.h"
 #include "Widgets/PlayerHUD.h"
 #include "Camera/CameraComponent.h"
 #include "Components/BoxComponent.h"
@@ -28,6 +29,10 @@ APlayerCharacter::APlayerCharacter()
 	
 	InteractionCheckFrequency = 0.1f;
 	InteractionCheckDistance = 255.0f;
+	
+	PlayerInventory = CreateDefaultSubobject<UInventoryComponent>(TEXT("PlayerInventory"));
+	PlayerInventory->SetSlotsCapacity(PlayerSlotsCapacity);
+	PlayerInventory->SetWeightCapacity(PlayerWeightCapacity);
 }
 
 void APlayerCharacter::BeginPlay()
@@ -54,7 +59,7 @@ void APlayerCharacter::PerformInteractionCheck()
 		ECC_Visibility,
 		QueryParams))
 	{
-		if (TraceHit.GetActor()->GetClass()->ImplementsInterface(UInteractionInterface::StaticClass()))
+		if (IsValid(TraceHit.GetActor()) && TraceHit.GetActor()->Implements<UInteractionInterface>())
 		{
 			const float Distance = (TraceStart - TraceHit.ImpactPoint).Size();
 			if (TraceHit.GetActor() != InteractionData.CurrentInteractable && Distance <= InteractionCheckDistance)
@@ -102,6 +107,11 @@ void APlayerCharacter::NoInteractableFound()
 	}
 }
 
+void APlayerCharacter::ToggleMenu()
+{
+	HUD->ToggleMenu();
+}
+
 void APlayerCharacter::BeginInteract()
 {
 	PerformInteractionCheck();
@@ -140,6 +150,14 @@ void APlayerCharacter::EndInteract()
 
 void APlayerCharacter::Interact()
 {
+}
+
+void APlayerCharacter::UpdateInteractionWidget()
+{
+	if (IsValid(TargetInteractable.GetObject()))
+	{
+		HUD->UpdateInteractionWidget(&TargetInteractable->InteractableData);
+	}
 }
 
 void APlayerCharacter::Tick(float DeltaTime)

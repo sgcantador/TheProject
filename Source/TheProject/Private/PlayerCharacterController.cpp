@@ -58,6 +58,7 @@ void APlayerCharacterController::SetupInputComponent()
 		EnhancedInputComponent->BindAction(RollAction,ETriggerEvent::Started, this, &APlayerCharacterController::Roll);
 		EnhancedInputComponent->BindAction(InteractAction,ETriggerEvent::Started,this, &APlayerCharacterController::OnBeginInteract);
 		EnhancedInputComponent->BindAction(InteractAction,ETriggerEvent::Completed, this, &APlayerCharacterController::OnEndInteract);
+		EnhancedInputComponent->BindAction(ToggleMenuAction,ETriggerEvent::Triggered, this, &APlayerCharacterController::ToggleMenu);
 	}
 }
 
@@ -286,6 +287,14 @@ void APlayerCharacterController::Roll()
 		// {
 			PlayerCharacter->LaunchCharacter(LaunchVelocity,false,false);
 		// }
+	}
+}
+
+void APlayerCharacterController::ToggleMenu()
+{
+	if (APlayerCharacter* ControlledPawn = Cast<APlayerCharacter>(GetPawn()))
+	{
+		ControlledPawn->ToggleMenu();
 	}
 }
 

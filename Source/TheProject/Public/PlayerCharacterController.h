@@ -46,6 +46,8 @@ protected:
 	
 	void Roll();
 	
+	void ToggleMenu();
+	
 	virtual void OnPossess(APawn* InPawn) override;
 	virtual void OnUnPossess() override;
 	/*
@@ -63,6 +65,8 @@ protected:
 	UInputAction* RollAction;
 	UPROPERTY(EditAnywhere)
 	UInputAction* InteractAction;
+	UPROPERTY(EditAnywhere)
+	UInputAction* ToggleMenuAction;
 	
 	UPROPERTY(EditAnywhere)
 	float RollStrength = 2000.f;

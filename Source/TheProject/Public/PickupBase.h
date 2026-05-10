@@ -26,7 +26,7 @@ public:
 protected:
 	virtual void BeginPlay() override;
 	virtual void Interact(APlayerCharacter* PlayerCharacter) override;
-	void TakePickup(const APlayerCharacter* Taker);
+	void TakePickup(APlayerCharacter* Taker);
 	void UpdateInteractableData();
 
 	UPROPERTY(VisibleAnywhere)

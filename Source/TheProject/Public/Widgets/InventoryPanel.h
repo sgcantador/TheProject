@@ -6,6 +6,8 @@
 #include "Blueprint/UserWidget.h"
 #include "InventoryPanel.generated.h"
 
+class UInventoryItemSlot;
+class APlayerCharacter;
 /**
  * 
  */
@@ -14,4 +16,27 @@ class THEPROJECT_API UInventoryPanel : public UUserWidget
 {
 	GENERATED_BODY()
 	
+	
+public:
+	UFUNCTION()
+	void RefreshInventory();
+	
+	UPROPERTY(meta =(BindWidget))
+	UWrapBox* InventoryPanel;
+	UPROPERTY(meta =(BindWidget))
+	UTextBlock* WeightInfo;
+	UPROPERTY(meta =(BindWidget))
+	UTextBlock* CapacityInfo;
+	
+	UPROPERTY()
+	APlayerCharacter* PlayerCharacter;
+	UPROPERTY()
+	UInventoryComponent* InventoryReference;
+	UPROPERTY(EditDefaultsOnly)
+	TSubclassOf<UInventoryItemSlot> InventorySlotClass;
+	
+protected:
+	void SetInfoText() const;
+	virtual void NativeOnInitialized() override;
+	virtual bool NativeOnDrop(const FGeometry& InGeometry, const FDragDropEvent& InDragDropEvent, UDragDropOperation* InOperation) override;
 };

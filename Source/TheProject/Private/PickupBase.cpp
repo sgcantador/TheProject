@@ -2,8 +2,9 @@
 
 
 #include "PickupBase.h"
-
+#include "InventoryComponent.h"
 #include "ItemBase.h"
+#include "PlayerCharacter.h"
 
 // Sets default values
 APickupBase::APickupBase()
@@ -75,13 +76,28 @@ void APickupBase::Interact(APlayerCharacter* PlayerCharacter)
 	}
 }
 
-void APickupBase::TakePickup(const APlayerCharacter* Taker)
+void APickupBase::TakePickup(APlayerCharacter* Taker)
 {
 	if (!IsPendingKillPending())
 	{
 		if (ItemReference)
 		{
-			//if (UInventoryComponent* PlayerInventory = Taker->GetInventory())
+			if (UInventoryComponent* PlayerInventory = Taker->GetInventory())
+			{
+				const FItemAddResult AddResult = PlayerInventory->HandleAddItem(ItemReference);
+				switch (AddResult.OperationResult)
+				{
+				case EItemAddResult::IAR_NoItemAdded:
+					break;
+				case EItemAddResult::IAR_PartialAmountItemAdded:
+					UpdateInteractableData();
+					Taker->UpdateInteractionWidget();
+					break;
+				case EItemAddResult::IAR_AllItemAdded:
+					Destroy();
+					break;
+				}
+			}
 		}
 	}
 }

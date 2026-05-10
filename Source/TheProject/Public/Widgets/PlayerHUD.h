@@ -27,6 +27,7 @@ public:
 	APlayerHUD();
 	void DisplayMenu();
 	void HideMenu();
+	void ToggleMenu();
 	void ShowInteractionWidget();
 	void HideInteractionWidget();
 	void UpdateInteractionWidget(const FInteractableData* InteractableData) const;

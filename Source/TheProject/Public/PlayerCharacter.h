@@ -72,6 +72,7 @@ private:
 	UCameraComponent* Camera;
 	UPROPERTY()
 	APlayerHUD* HUD;
-	int32 PlayerSlotsCapacity;
-	float PlayerWeightCapacity;
+	
+	int32 PlayerSlotsCapacity = 30;
+	float PlayerWeightCapacity = 50.0f;
 };

@@ -58,7 +58,7 @@ void APlayerCharacterController::SetupInputComponent()
 		EnhancedInputComponent->BindAction(RollAction,ETriggerEvent::Started, this, &APlayerCharacterController::Roll);
 		EnhancedInputComponent->BindAction(InteractAction,ETriggerEvent::Started,this, &APlayerCharacterController::OnBeginInteract);
 		EnhancedInputComponent->BindAction(InteractAction,ETriggerEvent::Completed, this, &APlayerCharacterController::OnEndInteract);
-		EnhancedInputComponent->BindAction(ToggleMenuAction,ETriggerEvent::Triggered, this, &APlayerCharacterController::ToggleMenu);
+		EnhancedInputComponent->BindAction(ToggleMenuAction,ETriggerEvent::Started, this, &APlayerCharacterController::ToggleMenu);
 	}
 }
 

@@ -16,8 +16,8 @@ void UInventoryItemSlot::NativeOnInitialized()
 	if (TooltipClass)
 	{
 		UInventoryTooltip* Tooltip = CreateWidget<UInventoryTooltip>(this, TooltipClass);
-		Tooltip->InventorySlotsBeingHovered = this;
-		SetTooltip(Tooltip);
+		Tooltip->InventorySlotBeingHovered = this;
+		SetToolTip(Tooltip);
 	}
 }
 

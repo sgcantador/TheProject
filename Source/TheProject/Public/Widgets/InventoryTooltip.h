@@ -38,4 +38,7 @@ public:
 	UTextBlock* SellValue;
 	UPROPERTY(meta=(BindWidget))
 	UTextBlock* StackWeight;
+	
+protected:
+	virtual void NativeConstruct() override;
 };

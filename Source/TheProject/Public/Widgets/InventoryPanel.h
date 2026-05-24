@@ -8,6 +8,9 @@
 
 class UInventoryItemSlot;
 class APlayerCharacter;
+class UWrapBox;
+class UInventoryComponent;
+class UTextBlock;
 /**
  * 
  */

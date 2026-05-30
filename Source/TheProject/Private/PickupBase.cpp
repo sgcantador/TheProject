@@ -29,6 +29,7 @@ void APickupBase::InitializePickup(const TSubclassOf<UItemBase> BaseClass, const
 		ItemReference->ItemTextData = ItemData->ItemTextData;
 		ItemReference->ItemAssetData = ItemData->ItemAssetData;
 		
+		ItemReference->ItemNumericData.bIsStackable = ItemData->ItemNumericData.MaxStackSize > 1;
 		InQuantity <= 0 ? ItemReference->SetQuantity(1) : ItemReference->SetQuantity(InQuantity);
 		PickupMesh->SetStaticMesh(ItemData->ItemAssetData.Mesh);
 		UpdateInteractableData();
@@ -38,16 +39,16 @@ void APickupBase::InitializePickup(const TSubclassOf<UItemBase> BaseClass, const
 void APickupBase::InitializeDrop(UItemBase* ItemToDrop, const int32 InQuantity)
 {
 	ItemReference = ItemToDrop;
+	
 	InQuantity <= 0 ? ItemReference->SetQuantity(1) : ItemReference->SetQuantity(InQuantity);
 	ItemReference->ItemNumericData.Weight = ItemToDrop->GetItemSingleWeight();
-	PickupMesh ->SetStaticMesh(ItemToDrop->ItemAssetData.Mesh);
+	ItemReference->OwningInventory = nullptr;
+	PickupMesh->SetStaticMesh(ItemToDrop->ItemAssetData.Mesh);
 	UpdateInteractableData();
 }
 
 void APickupBase::BeginFocus()
 {
-	IInteractionInterface::BeginFocus();
-	
 	if (PickupMesh)
 	{
 		PickupMesh->SetRenderCustomDepth(true);
@@ -56,10 +57,6 @@ void APickupBase::BeginFocus()
 
 void APickupBase::EndFocus()
 {
-	IInteractionInterface::EndFocus();
-	
-	IInteractionInterface::BeginFocus();
-	
 	if (PickupMesh)
 	{
 		PickupMesh->SetRenderCustomDepth(false);

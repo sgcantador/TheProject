@@ -4,6 +4,7 @@
 #include "PlayerCharacter.h"
 
 #include "InventoryComponent.h"
+#include "PickupBase.h"
 #include "Widgets/PlayerHUD.h"
 #include "Camera/CameraComponent.h"
 #include "Components/BoxComponent.h"
@@ -33,7 +34,47 @@ APlayerCharacter::APlayerCharacter()
 	PlayerInventory = CreateDefaultSubobject<UInventoryComponent>(TEXT("PlayerInventory"));
 	PlayerInventory->SetSlotsCapacity(PlayerSlotsCapacity);
 	PlayerInventory->SetWeightCapacity(PlayerWeightCapacity);
-}
+}void APlayerCharacter::PerformInteractionCheck()
+ {
+ 	InteractionData.LastInteractionCheckTime = GetWorld()->GetTimeSeconds();
+	
+ 	FVector TraceStart { GetPawnViewLocation() };
+ 	FVector TraceEnd { TraceStart + (GetViewRotation().Vector() * InteractionCheckDistance) };
+ 	
+ 	DrawDebugLine(GetWorld(),TraceStart,TraceEnd,FColor::Red,false,1.0f, 0, 2.0f);
+ 	
+ 	FCollisionQueryParams QueryParams;
+ 	QueryParams.AddIgnoredActor(this);
+ 	FHitResult TraceHit;
+ 	
+ 	if (GetWorld()->LineTraceSingleByChannel(
+ 		TraceHit,
+ 		TraceStart,
+ 		TraceEnd,
+ 		ECC_Visibility,
+ 		QueryParams))
+ 	{
+ 		UE_LOG(LogTemp, Warning, TEXT("Trace Hit Actor: %s"), TraceHit.GetActor() ? *TraceHit.GetActor()->GetName() : TEXT("NULL"));
+ 		if (IsValid(TraceHit.GetActor()) && TraceHit.GetActor()->Implements<UInteractionInterface>())
+ 		{
+ 			const float Distance = (TraceStart - TraceHit.ImpactPoint).Size();
+ 			UE_LOG(LogTemp, Warning, TEXT("   -> Distance: %.1f | Valid for Interaction"), Distance);
+ 			if (TraceHit.GetActor() != InteractionData.CurrentInteractable && Distance <= InteractionCheckDistance)
+ 			{
+ 				UE_LOG(LogTemp, Warning, TEXT("→ Calling FoundInteractable()"));
+ 				FoundInteractable(TraceHit.GetActor());
+ 				return;
+ 			}
+ 			if (TraceHit.GetActor() == InteractionData.CurrentInteractable)
+ 			{
+ 				UE_LOG(LogTemp, Warning, TEXT("→ Skipped: Same actor or too far"));
+ 				return;
+ 			}
+ 		}
+ 	}
+ 	UE_LOG(LogTemp, Warning, TEXT("Trace Hit: Nothing"));
+ 	NoInteractableFound();
+ }
 
 void APlayerCharacter::BeginPlay()
 {
@@ -42,39 +83,7 @@ void APlayerCharacter::BeginPlay()
 	HUD = Cast<APlayerHUD>(GetWorld()->GetFirstPlayerController()->GetHUD());
 }
 
-void APlayerCharacter::PerformInteractionCheck()
-{
-	InteractionData.LastInteractionCheckTime = GetWorld()->GetTimeSeconds();
-	FVector TraceStart { GetPawnViewLocation() };
-	FVector TraceEnd { TraceStart + (GetViewRotation().Vector() * InteractionCheckDistance) };
-	
-	FCollisionQueryParams QueryParams;
-	QueryParams.AddIgnoredActor(this);
-	FHitResult TraceHit;
-	
-	if (GetWorld()->LineTraceSingleByChannel(
-		TraceHit,
-		TraceStart,
-		TraceEnd,
-		ECC_Visibility,
-		QueryParams))
-	{
-		if (IsValid(TraceHit.GetActor()) && TraceHit.GetActor()->Implements<UInteractionInterface>())
-		{
-			const float Distance = (TraceStart - TraceHit.ImpactPoint).Size();
-			if (TraceHit.GetActor() != InteractionData.CurrentInteractable && Distance <= InteractionCheckDistance)
-			{
-				FoundInteractable(TraceHit.GetActor());
-				return;
-			}
-			if (TraceHit.GetActor() == InteractionData.CurrentInteractable)
-			{
-				return;
-			}
-		}
-	}
-	NoInteractableFound();
-}
+
 
 void APlayerCharacter::FoundInteractable(AActor* NewInteractable)
 {
@@ -110,6 +119,22 @@ void APlayerCharacter::NoInteractableFound()
 void APlayerCharacter::ToggleMenu()
 {
 	HUD->ToggleMenu();
+}
+
+void APlayerCharacter::DropItem(UItemBase* ItemToDrop, const int32 QuantityToDrop)
+{
+	if (PlayerInventory && PlayerInventory->FindMatchingItem(ItemToDrop))
+	{
+		FActorSpawnParameters SpawnParams;
+		SpawnParams.Owner = this;
+		SpawnParams.bNoFail = true;
+		SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+		const FVector SpawnLocation{GetActorLocation() + (GetActorForwardVector()*50)};
+		const FTransform SpawnTransform(GetActorRotation(), SpawnLocation);
+		const int32 RemoveQuantity = PlayerInventory->RemoveAmountOfItem(ItemToDrop,QuantityToDrop);
+		APickupBase* Pickup = GetWorld()->SpawnActor<APickupBase>(APickupBase::StaticClass(),SpawnTransform,SpawnParams);
+		Pickup->InitializeDrop(ItemToDrop,RemoveQuantity);
+	}
 }
 
 void APlayerCharacter::BeginInteract()

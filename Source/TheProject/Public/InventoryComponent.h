@@ -85,7 +85,7 @@ public:
 	UFUNCTION()
 	FORCEINLINE float GetWeightCapacity() {return InventoryWeightCapacity; }
 	UFUNCTION()
-	FORCEINLINE float GetInventoryTotalWeight() {return 0.0f;}
+	FORCEINLINE float GetInventoryTotalWeight() {return InventoryTotalWeight;}
 	UFUNCTION()
 	FORCEINLINE TArray<UItemBase*> GetInventoryContents() const {return InventoryContents;}
 	

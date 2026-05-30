@@ -3,6 +3,8 @@
 
 #include "Widgets/MainMenu.h"
 
+#include "ItemBase.h"
+#include "ItemDragDropOperation.h"
 #include "PlayerCharacter.h"
 
 void UMainMenu::NativeOnInitialized()
@@ -20,5 +22,11 @@ void UMainMenu::NativeConstruct()
 bool UMainMenu::NativeOnDrop(const FGeometry& InGeometry, const FDragDropEvent& InDragDropEvent,
 	UDragDropOperation* InOperation)
 {
-	return Super::NativeOnDrop(InGeometry, InDragDropEvent, InOperation);
+	const UItemDragDropOperation* ItemDragDrop = Cast<UItemDragDropOperation>(InOperation);
+	if (PlayerCharacter && ItemDragDrop->SourceItem)
+	{
+		PlayerCharacter->DropItem(ItemDragDrop->SourceItem, ItemDragDrop->SourceItem->Quantity);
+		return true;
+	}
+	return false;
 }

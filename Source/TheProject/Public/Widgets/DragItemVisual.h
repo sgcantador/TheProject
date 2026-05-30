@@ -6,6 +6,9 @@
 #include "Blueprint/UserWidget.h"
 #include "DragItemVisual.generated.h"
 
+class UTextBlock;
+class UImage;
+class UBorder;
 /**
  * 
  */
@@ -14,4 +17,11 @@ class THEPROJECT_API UDragItemVisual : public UUserWidget
 {
 	GENERATED_BODY()
 	
+public:
+	UPROPERTY(meta =(BindWidget))
+	UBorder* ItemBorder;
+	UPROPERTY(meta =(BindWidget))
+	UImage* ItemIcon;
+	UPROPERTY(meta =(BindWidget))
+	UTextBlock* ItemQuantity;
 };

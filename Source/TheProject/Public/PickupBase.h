@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "InteractionInterface.h"
+#include "ItemBase.h"
 #include "GameFramework/Actor.h"
 #include "PickupBase.generated.h"
 

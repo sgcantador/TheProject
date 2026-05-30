@@ -4,6 +4,7 @@
 #include "Widgets/InventoryPanel.h"
 
 #include "InventoryComponent.h"
+#include "ItemDragDropOperation.h"
 #include "PlayerCharacter.h"
 #include "Components/TextBlock.h"
 #include "Components/WrapBox.h"
@@ -54,5 +55,12 @@ void UInventoryPanel::NativeOnInitialized()
 bool UInventoryPanel::NativeOnDrop(const FGeometry& InGeometry, const FDragDropEvent& InDragDropEvent,
 	UDragDropOperation* InOperation)
 {
-	return Super::NativeOnDrop(InGeometry, InDragDropEvent, InOperation);
+	const UItemDragDropOperation* ItemDragDrop = Cast<UItemDragDropOperation>(InOperation);
+	if (ItemDragDrop->SourceItem && InventoryReference)
+	{
+		//stops the drop inside the widget
+		return true;
+	}
+	//Falls to next widget if any
+	return false;
 }

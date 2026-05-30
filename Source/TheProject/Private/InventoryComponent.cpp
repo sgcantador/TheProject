@@ -108,7 +108,7 @@ FItemAddResult UInventoryComponent::HandleAddItem(UItemBase* InputItem)
 
 void UInventoryComponent::RemoveSingleInstanceOfItem(UItemBase* ItemToRemove)
 {
-	InventoryContents.RemoveSingle(ItemToRemove);	
+	InventoryContents.RemoveSingle(ItemToRemove);
 	OnInventoryUpdated.Broadcast();
 }
 
@@ -158,7 +158,82 @@ FItemAddResult UInventoryComponent::HandleNonStackableItems(UItemBase* InputItem
 
 int32 UInventoryComponent::HandleStackableItems(UItemBase* ItemIn, int32 RequestedAddAmount)
 {
-	return RequestedAddAmount;
+	//Bad input or bad weight
+	if (RequestedAddAmount<= 0 || FMath::IsNearlyZero(ItemIn->GetItemStackWeight()))
+	{
+		return 0;
+	}
+	
+	int32 AmountToDistribute = RequestedAddAmount;
+	//Do we have a not full stack of item?
+	UItemBase* ExistingItem = FindNextPartialStack(ItemIn);
+	//Distribute on existing stacks
+	while (ExistingItem)
+	{
+		const int32 AmountToMakeFullStack = CalculateNumberForFullStack(ExistingItem, AmountToDistribute);
+		//How many of the items to make full stack fit with weight
+		const int32 WeightLimitAddAmount = CalculateWeightAddAmount(ExistingItem,AmountToMakeFullStack);
+		//Works as long as we dont overflow weight
+		if (WeightLimitAddAmount >0)
+		{
+			//This is the max amount we can input with weight
+			ExistingItem->SetQuantity(ExistingItem->Quantity + WeightLimitAddAmount);
+			InventoryTotalWeight += (ExistingItem->GetItemSingleWeight()* WeightLimitAddAmount);
+			//Adjust max that can enter
+			AmountToDistribute -= WeightLimitAddAmount;
+			ItemIn->SetQuantity(AmountToDistribute);
+			//Do we reach max weight?
+			if (InventoryTotalWeight + ExistingItem->GetItemSingleWeight() > InventoryWeightCapacity)
+			{
+				OnInventoryUpdated.Broadcast();
+				return RequestedAddAmount - AmountToDistribute;
+			}
+		}
+		else if (WeightLimitAddAmount <= 0)
+		{
+			//Distributing to multiple stacks we reach weight limit
+			if (AmountToDistribute != RequestedAddAmount)
+			{
+				OnInventoryUpdated.Broadcast();
+				return RequestedAddAmount - AmountToDistribute;
+			}
+			return 0;
+		}
+		//All distributed across existing stacks
+		if (AmountToDistribute <= 0)
+		{
+			OnInventoryUpdated.Broadcast();
+			return RequestedAddAmount;
+		}
+		//Any more partial stacks?
+		ExistingItem = FindNextPartialStack(ItemIn);
+	}
+	//Can we add new stack?
+	if (InventoryContents.Num() + 1 <= InventorySlotsCapacity)
+	{
+		//Add as much as possible inside weight 
+		const int32 WeightLimitAddAmount = CalculateWeightAddAmount(ItemIn, AmountToDistribute);
+		//More to add but weight reached
+		if (WeightLimitAddAmount > 0)
+		{
+			//If you cant pick all up
+			if (WeightLimitAddAmount < AmountToDistribute)
+			{
+				//Adjust item & add new stack with as much as possible
+				AmountToDistribute -= WeightLimitAddAmount;
+				ItemIn->SetQuantity(AmountToDistribute);
+				//Copy because only partial stack
+				AddNewItem(ItemIn->CreateItemCopy(), WeightLimitAddAmount);
+				return RequestedAddAmount - AmountToDistribute;
+			}
+			//Full remainer of stack can be added
+			AddNewItem(ItemIn,AmountToDistribute);
+			return RequestedAddAmount;
+		}
+		//Free item slots but not weight
+		return RequestedAddAmount - AmountToDistribute;
+	}
+	return 0;
 }
 
 int32 UInventoryComponent::CalculateWeightAddAmount(UItemBase* ItemIn, int32 RequestedAddAmount)

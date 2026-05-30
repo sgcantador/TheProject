@@ -27,8 +27,9 @@ UItemBase* UItemBase::CreateItemCopy()
 	ItemCopy->ItemStatistics = this->ItemStatistics;
 	ItemCopy->ItemAssetData = this->ItemAssetData;
 	
-	
+	ItemCopy->ItemNumericData.bIsStackable = this->ItemNumericData.MaxStackSize > 1;
 	ItemCopy->bIsCopy = true;
+	
 	return ItemCopy;
 }
 
@@ -41,9 +42,9 @@ void UItemBase::SetQuantity(const int32 NewQuantity)
 	
 	if (OwningInventory)
 	{
-		if (Quantity < 0)
+		if (Quantity <= 0)
 		{
-			OwningInventory ->RemoveSingleInstanceOfItem(this);
+			OwningInventory->RemoveSingleInstanceOfItem(this);
 		}
 	}
 }

@@ -7,6 +7,7 @@
 #include "InteractionInterface.h"
 #include "PlayerCharacter.generated.h"
 
+class UItemBase;
 class APlayerHUD;
 class IInteractionInterface;
 class USpringArmComponent;
@@ -38,6 +39,8 @@ public:
 	virtual void Jump() override;
 	FORCEINLINE bool IsInteracting() const {return GetWorldTimerManager().IsTimerActive(InteractionTimer);}
 	FORCEINLINE UInventoryComponent* GetInventory() const { return PlayerInventory; }
+	
+	void DropItem(UItemBase* ItemToDrop, const int32 QuantityToDrop);
 	
 	UFUNCTION()
 	void BeginInteract();

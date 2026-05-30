@@ -58,10 +58,15 @@ class THEPROJECT_API IInteractionInterface
 
 
 public:
+	UFUNCTION()
 	virtual void BeginFocus();
+	UFUNCTION()
 	virtual void EndFocus();
+	UFUNCTION()
 	virtual void BeginInteract();
+	UFUNCTION()
 	virtual void EndInteract();
+	UFUNCTION()
 	virtual void Interact(APlayerCharacter* PlayerCharacter);
 	FInteractableData InteractableData;
 };
